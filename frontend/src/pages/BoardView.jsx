@@ -1,0 +1,18 @@
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { api } from "../api";
+function dateText(d){return d?new Date(d).toLocaleDateString():"No due date";}
+export default function BoardView(){
+ const {id}=useParams(); const [board,setBoard]=useState(null),[lists,setLists]=useState([]),[activity,setActivity]=useState([]),[title,setTitle]=useState(""),[cardTitle,setCardTitle]=useState({}),[error,setError]=useState(""),[invite,setInvite]=useState("");
+ async function load(){try{const [b,a]=await Promise.all([api(`/boards/${id}`),api(`/boards/${id}/activity`)]);setBoard(b);setActivity(a);}catch(e){setError(e.message);}}
+ // Lists endpoint is loaded through the board's lists query below.
+ async function loadLists(){const data=await api(`/boards/${id}/lists`);setLists(data);}
+ useEffect(()=>{load();loadLists();},[id]);
+ async function addList(e){e.preventDefault();try{await api("/lists",{method:"POST",body:JSON.stringify({board:id,title})});setTitle("");loadLists();}catch(e){setError(e.message);}}
+ async function addCard(e,listId){e.preventDefault();const t=cardTitle[listId];if(!t)return;try{await api("/cards",{method:"POST",body:JSON.stringify({list:listId,title:t})});setCardTitle({...cardTitle,[listId]:""});loadLists();}catch(e){setError(e.message);}}
+ async function move(card,listId){try{await api(`/cards/${card._id}/move`,{method:"PATCH",body:JSON.stringify({listId})});loadLists();}catch(e){setError(e.message);}}
+ async function removeCard(card){if(!confirm("Delete this card?"))return;try{await api(`/cards/${card._id}`,{method:"DELETE"});loadLists();}catch(e){setError(e.message);}}
+ async function sendInvite(e){e.preventDefault();try{const r=await api(`/boards/${id}/invites`,{method:"POST",body:JSON.stringify({email:invite})});alert(r.message);setInvite("");load();}catch(e){setError(e.message);}}
+ if(!board)return <p>{error||"Loading board..."}</p>;
+ return <><div className="page-head"><div><h1>{board.title}</h1><p className="muted">{board.description}</p></div><span className="role-pill">{board.members.length} members</span></div>{error&&<p className="error">{error}</p>}<section className="panel tools"><form onSubmit={addList}><input placeholder="New list title" value={title} onChange={e=>setTitle(e.target.value)} required/><button className="primary">Add list</button></form><form onSubmit={sendInvite}><input type="email" placeholder="Invite by email" value={invite} onChange={e=>setInvite(e.target.value)} required/><button>Invite member</button></form></section><div className="board-columns">{lists.map(list=><section className="list-column" key={list._id}><h3>{list.title}</h3>{(list.cards||[]).map(card=><article className="task-card" key={card._id}><strong>{card.title}</strong><p>{card.description}</p>{card.labels?.map(x=><span className="label-chip" key={x}>{x}</span>)}<small>Due: {dateText(card.dueDate)}</small><div className="card-actions"><select value={list._id} onChange={e=>move(card,e.target.value)}>{lists.map(l=><option value={l._id} key={l._id}>Move to {l.title}</option>)}</select><button className="danger-link" onClick={()=>removeCard(card)}>Delete</button></div></article>)}<form className="add-card" onSubmit={e=>addCard(e,list._id)}><input placeholder="Add a card..." value={cardTitle[list._id]||""} onChange={e=>setCardTitle({...cardTitle,[list._id]:e.target.value})}/><button>＋</button></form></section>)}</div><section className="panel activity"><h2>Board activity</h2>{activity.map(a=><p key={a._id}><b>{a.user?.name||"Member"}</b> {a.action} <span className="muted">{a.details}</span><small>{new Date(a.createdAt).toLocaleString()}</small></p>)}{!activity.length&&<p className="muted">No activity yet.</p>}</section></>;
+}
